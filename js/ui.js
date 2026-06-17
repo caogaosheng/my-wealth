@@ -1,66 +1,114 @@
-/* ============================================================ 
-   My Wealth · ui.js — UI 交互：手风琴 / 3D 卡片 / 表格 / 上传
+/* ============================================================
+   My Wealth · ui.js — 覆盖层/模块导航/Windows按钮/侧边栏/KPI/表格
    ============================================================ */
 
 import { CAT_COLORS, fmtMoney } from './parser.js';
-import { initCharts, renderTrend, renderPie, renderBar, renderDaily, resizeAllCharts, disposeAll } from './charts.js';
+import { resizeAll } from './charts.js';
+
+// ----- 全局状态 -----
+let currentTab = 'out';
+export function getCurrentTab() { return currentTab; }
 
 // ============================================================
-// 手风琴
+// 覆盖层
 // ============================================================
-export function initAccordion() {
-  document.querySelectorAll('.accordion-header').forEach(header => {
-    header.addEventListener('click', () => {
-      const item = header.closest('.accordion-item');
-      const body = item.querySelector('.accordion-body');
-      const isOpen = item.classList.contains('open');
+let isMaximized = false;
 
-      if (isOpen) {
-        // 关闭当前
-        body.style.maxHeight = '0';
-        item.classList.remove('open');
-      } else {
-        // 关闭其他已打开的
-        document.querySelectorAll('.accordion-item.open').forEach(openItem => {
-          openItem.classList.remove('open');
-          openItem.querySelector('.accordion-body').style.maxHeight = '0';
-        });
-        // 打开当前
-        item.classList.add('open');
-        body.style.maxHeight = body.scrollHeight + 'px';
+export function openOverlay(title) {
+  const overlay = document.getElementById('overlay');
+  const titleEl = document.getElementById('overlayTitle');
+  if (!overlay) return;
+  titleEl.textContent = title;
+  overlay.classList.add('open');
+  isMaximized = false;
+  const panel = overlay.querySelector('.overlay-panel');
+  if (panel) panel.classList.remove('maximized');
+}
 
-        // 过渡结束后缩放内部图表，使其适配新尺寸
-        setTimeout(() => resizeAllCharts(), 500);
-      }
+export function closeOverlay() {
+  const overlay = document.getElementById('overlay');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  isMaximized = false;
+  const panel = overlay.querySelector('.overlay-panel');
+  if (panel) panel.classList.remove('maximized');
+  // 清理图表
+  import('./charts.js').then(m => m.disposeAll());
+  import('./effects.js').then(m => m.hide3DBallChart());
+}
+
+export function toggleMaximize() {
+  const panel = document.querySelector('.overlay-panel');
+  if (!panel) return;
+  isMaximized = !isMaximized;
+  panel.classList.toggle('maximized', isMaximized);
+  setTimeout(() => import('./charts.js').then(m => m.resizeAll()), 500);
+}
+
+export function initOverlayButtons() {
+  document.getElementById('btnClose')?.addEventListener('click', closeOverlay);
+  document.getElementById('btnMin')?.addEventListener('click', closeOverlay);
+  document.getElementById('btnMax')?.addEventListener('click', toggleMaximize);
+
+  // 点击背景关闭
+  document.querySelector('.overlay-bg')?.addEventListener('click', closeOverlay);
+
+  // Escape 关闭
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeOverlay(); });
+}
+
+// ============================================================
+// 模块导航
+// ============================================================
+export function initModuleNav(onSelect) {
+  document.querySelectorAll('.module-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.module-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      onSelect(btn.dataset.module);
     });
   });
 }
 
 // ============================================================
-// KPI 卡片 3D 鼠标跟踪
+// 右侧明细表格
 // ============================================================
-export function initKPICards() {
-  document.querySelectorAll('.kpi-card').forEach(card => {
-    card.addEventListener('mousemove', e => {
-      const rect = card.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
-      const rotateX = ((y - centerY) / centerY) * -8;
-      const rotateY = ((x - centerX) / centerX) * 8;
-      card.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-4px)`;
-      card.style.setProperty('--mx', (x / rect.width * 100) + '%');
-      card.style.setProperty('--my', (y / rect.height * 100) + '%');
-    });
-    card.addEventListener('mouseleave', () => {
-      card.style.transform = 'perspective(800px) rotateX(0) rotateY(0) translateY(0)';
+export function renderOverlayTable(data) {
+  let rows;
+  if (currentTab === 'out') rows = data.filter(d => d.ie === '支出');
+  else if (currentTab === 'in') rows = data.filter(d => d.ie === '收入');
+  else rows = [...data];
+  rows.sort((a, b) => b.amount - a.amount);
+
+  setText('tabOutCount', '(' + data.filter(d => d.ie === '支出').length + ')');
+  setText('tabInCount', '(' + data.filter(d => d.ie === '收入').length + ')');
+
+  const tbody = document.getElementById('overlayTable');
+  if (!tbody) return;
+  tbody.innerHTML = rows.map(d => `
+    <tr>
+      <td>${d.date}</td>
+      <td><span class="cat-badge" style="background:${hexToRgba(CAT_COLORS[d.category]||'#8e8e93',.12)};color:${CAT_COLORS[d.category]||'#8e8e93'}">${d.category}</span></td>
+      <td>${escHtml(d.counterparty)}</td>
+      <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(d.product)}">${escHtml(d.product)}</td>
+      <td class="${d.ie==='支出'?'amount-out':'amount-in'}" style="text-align:right">${d.ie==='支出'?'-':'+'}¥${d.amount.toFixed(2)}</td>
+    </tr>
+  `).join('');
+}
+
+export function initDetailTabs(onChange) {
+  document.querySelectorAll('#detailTabs .detail-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#detailTabs .detail-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentTab = btn.dataset.tab;
+      onChange();
     });
   });
 }
 
 // ============================================================
-// KPI 数值渲染
+// KPI 卡片
 // ============================================================
 export function renderKPIs(filtered) {
   const expenses = filtered.filter(d => d.ie === '支出');
@@ -80,131 +128,89 @@ export function renderKPIs(filtered) {
   const dailyMap = {};
   expenses.forEach(d => { dailyMap[d.date] = (dailyMap[d.date] || 0) + d.amount; });
   const maxEntry = Object.entries(dailyMap).sort((a, b) => b[1] - a[1])[0];
-  if (maxEntry) {
-    setText('kpiMax', '¥' + fmtMoney(maxEntry[1]));
-    setText('kpiMaxSub', maxEntry[0]);
-  }
+  if (maxEntry) { setText('kpiMax', '¥' + fmtMoney(maxEntry[1])); setText('kpiMaxSub', maxEntry[0]); }
 
-  // 数字动画
-  document.querySelectorAll('.kpi-card').forEach(c => {
-    c.classList.remove('count-anim');
-    void c.offsetWidth;
-    c.classList.add('count-anim');
+  document.querySelectorAll('.kpi-card').forEach(c => { c.classList.remove('count-anim'); void c.offsetWidth; c.classList.add('count-anim'); });
+}
+
+export function initKPICards() {
+  document.querySelectorAll('.kpi-card').forEach(card => {
+    card.addEventListener('mousemove', e => {
+      const r = card.getBoundingClientRect();
+      const cx = r.width / 2, cy = r.height / 2;
+      const rx = ((e.clientY - r.top - cy) / cy) * -10;
+      const ry = ((e.clientX - r.left - cx) / cx) * 10;
+      card.style.transform = `perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-4px)`;
+      card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+      card.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+    });
+    card.addEventListener('mouseleave', () => { card.style.transform = ''; });
   });
 }
 
-function setText(id, text) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = text;
-}
-
 // ============================================================
-// 月度筛选
+// 月份筛选
 // ============================================================
 export function renderMonthTabs(allData, currentMonth, onChange) {
   const months = [...new Set(allData.map(d => d.month))].sort();
   const container = document.getElementById('monthTabs');
   if (!container) return;
   container.innerHTML = '';
-
   [{ val: 'all', label: '📆 全部' }, ...months.map(m => ({ val: m, label: m }))]
     .forEach(({ val, label }) => {
       const btn = document.createElement('button');
       btn.className = 'month-tab' + (currentMonth === val ? ' active' : '');
       btn.textContent = label;
-      btn.addEventListener('click', () => onChange(val));
+      btn.addEventListener('click', () => {
+        container.querySelectorAll('.month-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        onChange(val);
+      });
       container.appendChild(btn);
     });
 }
 
 // ============================================================
-// 明细表格
-// ============================================================
-let currentTab = 'out';
-
-export function getCurrentTab() { return currentTab; }
-
-export function renderTable(data) {
-  let rows;
-  if (currentTab === 'out') {
-    rows = data.filter(d => d.ie === '支出');
-  } else if (currentTab === 'in') {
-    rows = data.filter(d => d.ie === '收入');
-  } else {
-    rows = [...data];
-  }
-  rows.sort((a, b) => b.amount - a.amount);
-
-  setText('tabOutCount', '(' + data.filter(d => d.ie === '支出').length + ')');
-  setText('tabInCount', '(' + data.filter(d => d.ie === '收入').length + ')');
-  setText('tableBadge', rows.length + ' 条');
-
-  const tbody = document.getElementById('tableBody');
-  if (!tbody) return;
-  tbody.innerHTML = rows.map(d => `
-    <tr>
-      <td>${d.date}</td>
-      <td><span class="cat-badge" style="background:${hexToRgba(CAT_COLORS[d.category] || '#8e8e93', .12)};color:${CAT_COLORS[d.category] || '#8e8e93'}">${d.category}</span></td>
-      <td>${escHtml(d.counterparty)}</td>
-      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(d.product)}">${escHtml(d.product)}</td>
-      <td>${d.type}</td>
-      <td class="${d.ie === '支出' ? 'amount-out' : 'amount-in'}" style="text-align:right">${d.ie === '支出' ? '-' : '+'}¥${d.amount.toFixed(2)}</td>
-      <td>${d.method}</td>
-    </tr>
-  `).join('');
-}
-
-export function switchTableTab(tab) {
-  currentTab = tab;
-  document.querySelectorAll('.detail-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
-}
-
-// ============================================================
-// 工具函数
-// ============================================================
-function hexToRgba(hex, alpha) {
-  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
-  return `rgba(${r},${g},${b},${alpha})`;
-}
-
-function escHtml(s) {
-  const d = document.createElement('div');
-  d.textContent = s;
-  return d.innerHTML;
-}
-
-// ============================================================
-// 上传区交互
+// 上传区
 // ============================================================
 export function initUpload(onFile) {
   const hero = document.getElementById('uploadHero');
   const input = document.getElementById('fileInput');
   if (!hero || !input) return;
-
-  // 拖拽
   hero.addEventListener('dragover', e => { e.preventDefault(); hero.classList.add('dragover'); });
   hero.addEventListener('dragleave', () => hero.classList.remove('dragover'));
   hero.addEventListener('drop', e => { e.preventDefault(); hero.classList.remove('dragover'); if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); });
-
-  // 文件选择
   input.addEventListener('change', () => { if (input.files[0]) onFile(input.files[0]); });
+  document.getElementById('btnUpload')?.addEventListener('click', () => input.click());
 }
 
 export function showUploadHero() {
-  const hero = document.getElementById('uploadHero');
-  const kpi = document.getElementById('kpiGrid');
-  const dash = document.getElementById('dashboard');
-  if (hero) hero.style.display = '';
-  if (kpi) kpi.style.display = 'none';
-  if (dash) dash.style.display = 'none';
-  disposeAll();
+  setDisplay('uploadHero', '');
+  setDisplay('dashboard', 'none');
 }
 
 export function hideUploadHero() {
-  const hero = document.getElementById('uploadHero');
-  const kpi = document.getElementById('kpiGrid');
-  const dash = document.getElementById('dashboard');
-  if (hero) hero.style.display = 'none';
-  if (kpi) kpi.style.display = '';
-  if (dash) dash.style.display = '';
+  setDisplay('uploadHero', 'none');
+  setDisplay('dashboard', '');
 }
+
+// ============================================================
+// 侧边栏
+// ============================================================
+export function initSidebar() {
+  const toggle = document.getElementById('fxToggle');
+  const panel = document.getElementById('fxPanel');
+  if (!toggle || !panel) return;
+  toggle.addEventListener('click', () => panel.classList.toggle('open'));
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#fxSidebar')) panel.classList.remove('open');
+  });
+}
+
+// ============================================================
+// 工具函数
+// ============================================================
+function setText(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+function setDisplay(id, v) { const el = document.getElementById(id); if (el) el.style.display = v; }
+function hexToRgba(hex, a) { const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return `rgba(${r},${g},${b},${a})`; }
+function escHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }

@@ -1,54 +1,36 @@
 /* ============================================================
-   My Wealth · charts.js — ECharts 图表渲染
-   导出: initCharts(), chartTheme(), resizeAllCharts(), renderXxx()
+   My Wealth · charts.js — ECharts + 点击交互
    ============================================================ */
 
 import { CAT_COLORS } from './parser.js';
 
-// ----- 图表实例 -----
-let trendChart = null;
-let pieChart = null;
-let barChart = null;
-let dailyChart = null;
+let trendChart, pieChart, barChart, dailyChart;
 
-// ----- 通用 ECharts 主题 -----
 export function chartTheme() {
   return {
     textStyle: { color: '#6e6e73' },
     grid: { left: 55, right: 20, top: 10, bottom: 30 },
-    xAxis: {
-      axisLine: { lineStyle: { color: '#e5e5ea' } },
-      axisTick: { show: false },
-      axisLabel: { color: '#8e8e93', fontSize: 11 },
-    },
-    yAxis: {
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-      axisLabel: { color: '#8e8e93', fontSize: 11, formatter: '¥{value}' },
-    },
+    xAxis: { axisLine: { lineStyle: { color: '#e5e5ea' } }, axisTick: { show: false }, axisLabel: { color: '#8e8e93', fontSize: 11 } },
+    yAxis: { splitLine: { lineStyle: { color: '#f0f0f0' } }, axisLabel: { color: '#8e8e93', fontSize: 11 } },
   };
 }
 
-// ----- 初始化/销毁图表实例 -----
-export function initCharts() {
-  disposeAll();
-  const trendDom = document.getElementById('chartTrend');
-  const pieDom = document.getElementById('chartPie');
-  const barDom = document.getElementById('chartBar');
-  const dailyDom = document.getElementById('chartDaily');
-  if (trendDom) trendChart = echarts.init(trendDom);
-  if (pieDom) pieChart = echarts.init(pieDom);
-  if (barDom) barChart = echarts.init(barDom);
-  if (dailyDom) dailyChart = echarts.init(dailyDom);
-}
-
 export function disposeAll() {
-  [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c) { c.dispose(); } });
+  [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.dispose(); });
   trendChart = pieChart = barChart = dailyChart = null;
 }
 
-// ----- 月度趋势 -----
-export function renderTrend(allData) {
-  if (!trendChart) return;
+export function resizeAll() {
+  [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.resize(); });
+}
+
+// ----- 渲染月度趋势 -----
+export function renderTrend(allData, onClick) {
+  const dom = document.getElementById('overlayChart');
+  if (!dom) return;
+  if (trendChart && !trendChart.isDisposed()) trendChart.dispose();
+  trendChart = echarts.init(dom);
+
   const monthlyMap = {};
   allData.forEach(d => { if (d.ie === '支出') monthlyMap[d.month] = (monthlyMap[d.month] || 0) + d.amount; });
   const months = Object.keys(monthlyMap).sort();
@@ -68,11 +50,20 @@ export function renderTrend(allData) {
       markLine: { silent: true, symbol: 'none', data: [{ yAxis: avg, name: '月均' }], lineStyle: { color: '#ff9500', type: 'dashed', width: 1.5 }, label: { color: '#ff9500', fontSize: 11, formatter: '月均 ¥{c}' } },
     }],
   });
+
+  if (onClick) {
+    trendChart.off('click');
+    trendChart.on('click', params => { if (params.name) onClick({ type: 'month', value: params.name }); });
+  }
 }
 
-// ----- 分类饼图 -----
-export function renderPie(data) {
-  if (!pieChart) return;
+// ----- 渲染分类饼图 -----
+export function renderPie(data, onClick) {
+  const dom = document.getElementById('overlayChart');
+  if (!dom) return;
+  if (pieChart && !pieChart.isDisposed()) pieChart.dispose();
+  pieChart = echarts.init(dom);
+
   const expenses = data.filter(d => d.ie === '支出');
   const catMap = {};
   expenses.forEach(d => { catMap[d.category] = (catMap[d.category] || 0) + d.amount; });
@@ -85,15 +76,27 @@ export function renderPie(data) {
       type: 'pie', radius: ['48%', '78%'], center: ['38%', '50%'],
       avoidLabelOverlap: false, itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
       label: { show: false },
-      emphasis: { label: { show: true, fontSize: 15, fontWeight: 'bold' } },
+      emphasis: { label: { show: true, fontSize: 15, fontWeight: 'bold' }, scaleSize: 10 },
       data: entries.map(([name, value]) => ({ name, value: +value.toFixed(2), itemStyle: { color: CAT_COLORS[name] || '#8e8e93' } })),
     }],
   });
+
+  if (onClick) {
+    pieChart.off('click');
+    pieChart.on('click', params => { if (params.name) onClick({ type: 'category', value: params.name }); });
+  }
+
+  // 返回分类数据供 3D 球体使用
+  return catMap;
 }
 
-// ----- 消费对方 Top 15 -----
-export function renderBar(data) {
-  if (!barChart) return;
+// ----- 渲染消费对方 Top 15 -----
+export function renderBar(data, onClick) {
+  const dom = document.getElementById('overlayChart');
+  if (!dom) return;
+  if (barChart && !barChart.isDisposed()) barChart.dispose();
+  barChart = echarts.init(dom);
+
   const expenses = data.filter(d => d.ie === '支出');
   const cpMap = {};
   expenses.forEach(d => { cpMap[d.counterparty] = (cpMap[d.counterparty] || 0) + d.amount; });
@@ -111,11 +114,20 @@ export function renderBar(data) {
       label: { show: true, position: 'right', color: '#8e8e93', fontSize: 10, formatter: p => '¥' + (p.value >= 1000 ? (p.value / 1000).toFixed(1) + 'k' : p.value) },
     }],
   });
+
+  if (onClick) {
+    barChart.off('click');
+    barChart.on('click', params => { if (params.name) onClick({ type: 'counterparty', value: params.name }); });
+  }
 }
 
-// ----- 每日支出分布 -----
-export function renderDaily(data) {
-  if (!dailyChart) return;
+// ----- 渲染每日分布 -----
+export function renderDaily(data, onClick) {
+  const dom = document.getElementById('overlayChart');
+  if (!dom) return;
+  if (dailyChart && !dailyChart.isDisposed()) dailyChart.dispose();
+  dailyChart = echarts.init(dom);
+
   const expenses = data.filter(d => d.ie === '支出');
   const dailyMap = {};
   expenses.forEach(d => { dailyMap[d.date] = (dailyMap[d.date] || 0) + d.amount; });
@@ -129,15 +141,16 @@ export function renderDaily(data) {
     yAxis: { ...chartTheme().yAxis },
     series: [{
       type: 'bar', data: entries.map(e => +e[1].toFixed(2)),
-      itemStyle: {
-        borderRadius: [4, 4, 0, 0],
-        color: p => { const r = p.value / maxVal; return r > .7 ? '#ff3b30' : r > .4 ? '#ff9500' : r > .15 ? '#007aff' : '#34c759'; },
-      },
+      itemStyle: { borderRadius: [4, 4, 0, 0], color: p => { const r = p.value / maxVal; return r > .7 ? '#ff3b30' : r > .4 ? '#ff9500' : r > .15 ? '#007aff' : '#34c759'; } },
     }],
   });
-}
 
-// ----- 响应式缩放 -----
-export function resizeAllCharts() {
-  [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.resize(); });
+  if (onClick) {
+    dailyChart.off('click');
+    dailyChart.on('click', params => {
+      if (params.dataIndex !== undefined && entries[params.dataIndex]) {
+        onClick({ type: 'date', value: entries[params.dataIndex][0] });
+      }
+    });
+  }
 }
