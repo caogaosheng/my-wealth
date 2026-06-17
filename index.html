@@ -4,37 +4,33 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Wealth · 个人财务看板</title>
-
-<!-- ===== Styles ===== -->
 <link rel="stylesheet" href="css/styles.css">
 
-<!-- ===== CDN: Three.js ===== -->
+<!-- CDN: Three.js -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.157.0/build/three.min.js"
-  onload="window.__DEPS.three=true;__dbg('CDN','Three.js ✓')"
-  onerror="__dbg('WARN','Three.js 加载失败，背景将降级为 CSS 渐变')">
+  onload="window.__DEPS.three=true;window.__dbg('CDN','Three.js ✓')"
+  onerror="window.__dbg('WARN','Three.js CDN 失败，降级 CSS 渐变')">
 </script>
 
-<!-- ===== CDN: ECharts ===== -->
+<!-- CDN: ECharts -->
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"
-  onload="window.__DEPS.echarts=true;__dbg('CDN','ECharts ✓')"
+  onload="window.__DEPS.echarts=true;window.__dbg('CDN','ECharts ✓')"
   onerror="var s=document.createElement('script');s.src='https://unpkg.com/echarts@5.5.0/dist/echarts.min.js';
-    s.onload=function(){window.__DEPS.echarts=true;__dbg('CDN','ECharts 备用源 ✓')};
-    s.onerror=function(){__dbg('ERROR','ECharts 全部 CDN 失败!')};
+    s.onload=function(){window.__DEPS.echarts=true;window.__dbg('CDN','ECharts 备用源 ✓')};
+    s.onerror=function(){window.__dbg('ERROR','ECharts 全部失败!')};
     document.head.appendChild(s);">
 </script>
 
-<!-- ===== CDN: SheetJS ===== -->
+<!-- CDN: SheetJS -->
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"
-  onload="window.__DEPS.xlsx=true;__dbg('CDN','SheetJS ✓')"
-  onerror="__dbg('ERROR','SheetJS 加载失败，上传功能不可用')">
+  onload="window.__DEPS.xlsx=true;window.__dbg('CDN','SheetJS ✓')"
+  onerror="window.__dbg('ERROR','SheetJS 加载失败')">
 </script>
 </head>
 <body>
 
-<!-- Three.js 背景画布 -->
 <canvas id="threeBg"></canvas>
 
-<!-- ===== App 容器 ===== -->
 <div class="app">
 
   <!-- Header -->
@@ -47,167 +43,114 @@
     </div>
     <div class="header-right">
       <span id="fileStatus" class="file-status"></span>
-      <button class="btn btn-ghost" id="btnUpload" onclick="document.getElementById('fileInput').click()">
-        📤 更新账单
-      </button>
+      <button class="btn btn-ghost" onclick="document.getElementById('fileInput').click()">📤 更新</button>
     </div>
   </header>
 
-  <!-- 上传引导区（无数据时显示） -->
+  <!-- Upload Hero -->
   <section class="upload-hero" id="uploadHero">
     <div class="uh-icon">📊</div>
     <h3>开始分析你的财务</h3>
-    <p>上传微信支付账单流水文件（.xlsx），数据仅在你的浏览器中处理</p>
+    <p>上传微信支付账单流水文件（.xlsx）</p>
     <input type="file" id="fileInput" accept=".xlsx" hidden>
     <button class="uh-btn" onclick="document.getElementById('fileInput').click()">
       <span>📎</span> 选择账单文件
     </button>
-    <p class="uh-hint">🔒 数据不会上传到任何服务器，关闭页面即清除</p>
+    <p class="uh-hint">🔒 数据仅存浏览器内存，关闭即清除</p>
   </section>
 
-  <!-- KPI 卡片区（有数据时显示） -->
-  <div class="kpi-grid" id="kpiGrid" style="display:none">
-    <div class="kpi-card kpi-red" data-kpi="out">
-      <div class="kpi-label">总支出</div>
-      <div class="kpi-value" id="kpiOut">--</div>
-      <div class="kpi-sub" id="kpiOutSub"></div>
-    </div>
-    <div class="kpi-card kpi-green" data-kpi="in">
-      <div class="kpi-label">总收入</div>
-      <div class="kpi-value" id="kpiIn">--</div>
-      <div class="kpi-sub" id="kpiInSub"></div>
-    </div>
-    <div class="kpi-card kpi-purple" data-kpi="net">
-      <div class="kpi-label">净收支</div>
-      <div class="kpi-value" id="kpiNet">--</div>
-      <div class="kpi-sub">收入 − 支出</div>
-    </div>
-    <div class="kpi-card kpi-blue" data-kpi="avg">
-      <div class="kpi-label">月均日支出</div>
-      <div class="kpi-value" id="kpiAvg">--</div>
-      <div class="kpi-sub" id="kpiAvgSub"></div>
-    </div>
-    <div class="kpi-card kpi-orange" data-kpi="max">
-      <div class="kpi-label">最高单日支出</div>
-      <div class="kpi-value" id="kpiMax">--</div>
-      <div class="kpi-sub" id="kpiMaxSub"></div>
-    </div>
-  </div>
-
-  <!-- 仪表盘区（有数据时显示） -->
+  <!-- Dashboard (hidden until data loaded) -->
   <div id="dashboard" style="display:none">
 
-    <!-- 月度筛选 -->
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-red">
+        <div class="kpi-label">总支出</div>
+        <div class="kpi-value" id="kpiOut">--</div>
+        <div class="kpi-sub" id="kpiOutSub"></div>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-label">总收入</div>
+        <div class="kpi-value" id="kpiIn">--</div>
+        <div class="kpi-sub" id="kpiInSub"></div>
+      </div>
+      <div class="kpi-card kpi-purple">
+        <div class="kpi-label">净收支</div>
+        <div class="kpi-value" id="kpiNet">--</div>
+        <div class="kpi-sub">收入 − 支出</div>
+      </div>
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-label">月均日支出</div>
+        <div class="kpi-value" id="kpiAvg">--</div>
+        <div class="kpi-sub" id="kpiAvgSub"></div>
+      </div>
+      <div class="kpi-card kpi-orange">
+        <div class="kpi-label">最高单日支出</div>
+        <div class="kpi-value" id="kpiMax">--</div>
+        <div class="kpi-sub" id="kpiMaxSub"></div>
+      </div>
+    </div>
+
+    <!-- Month Tabs -->
     <nav class="month-tabs" id="monthTabs"></nav>
 
-    <!-- 手风琴导航 -->
-    <div class="accordion">
+    <!-- Horizontal Module Navigation -->
+    <nav class="module-nav" id="moduleNav">
+      <button class="module-tab active" data-module="trend">
+        <span class="mt-icon">📈</span>
+        <span class="mt-label">月度趋势</span>
+      </button>
+      <button class="module-tab" data-module="pie">
+        <span class="mt-icon">🍩</span>
+        <span class="mt-label">分类占比</span>
+      </button>
+      <button class="module-tab" data-module="bar">
+        <span class="mt-icon">🏪</span>
+        <span class="mt-label">Top 15</span>
+      </button>
+      <button class="module-tab" data-module="daily">
+        <span class="mt-icon">📅</span>
+        <span class="mt-label">日分布</span>
+      </button>
+      <button class="module-tab" data-module="table">
+        <span class="mt-icon">📋</span>
+        <span class="mt-label">明细</span>
+      </button>
+    </nav>
 
-      <!-- 月度趋势 -->
-      <div class="accordion-item">
-        <div class="accordion-header" data-section="trend">
-          <div class="ah-left">
-            <span class="ah-icon">📈</span>
-            <span class="ah-title">月度支出趋势</span>
-          </div>
-          <span class="ah-arrow">▼</span>
-        </div>
-        <div class="accordion-body" data-section="trend">
-          <div class="accordion-body-inner">
-            <div class="chart-box" id="chartTrend"></div>
-          </div>
-        </div>
-      </div>
+    <!-- Inline Preview Area (default chart) -->
+    <div class="preview-area" id="previewArea">
+      <div class="preview-chart" id="previewChart"></div>
+    </div>
 
-      <!-- 支出分类 -->
-      <div class="accordion-item">
-        <div class="accordion-header" data-section="pie">
-          <div class="ah-left">
-            <span class="ah-icon">🍩</span>
-            <span class="ah-title">支出分类占比</span>
-          </div>
-          <span class="ah-arrow">▼</span>
-        </div>
-        <div class="accordion-body" data-section="pie">
-          <div class="accordion-body-inner">
-            <div class="chart-box" id="chartPie"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 消费对方 Top 15 -->
-      <div class="accordion-item">
-        <div class="accordion-header" data-section="bar">
-          <div class="ah-left">
-            <span class="ah-icon">🏪</span>
-            <span class="ah-title">消费对方 Top 15</span>
-          </div>
-          <span class="ah-arrow">▼</span>
-        </div>
-        <div class="accordion-body" data-section="bar">
-          <div class="accordion-body-inner">
-            <div class="chart-box" id="chartBar"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 每日分布 -->
-      <div class="accordion-item">
-        <div class="accordion-header" data-section="daily">
-          <div class="ah-left">
-            <span class="ah-icon">📅</span>
-            <span class="ah-title">每日支出分布</span>
-          </div>
-          <span class="ah-arrow">▼</span>
-        </div>
-        <div class="accordion-body" data-section="daily">
-          <div class="accordion-body-inner">
-            <div class="chart-box" id="chartDaily"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 交易明细 -->
-      <div class="accordion-item">
-        <div class="accordion-header" data-section="table">
-          <div class="ah-left">
-            <span class="ah-icon">📋</span>
-            <span class="ah-title">交易明细</span>
-            <span class="ah-badge" id="tableBadge"></span>
-          </div>
-          <span class="ah-arrow">▼</span>
-        </div>
-        <div class="accordion-body" data-section="table">
-          <div class="accordion-body-inner">
-            <div class="detail-tabs">
-              <button class="detail-tab active" data-tab="out" id="tabOut">支出 <span id="tabOutCount"></span></button>
-              <button class="detail-tab" data-tab="in" id="tabIn">收入 <span id="tabInCount"></span></button>
-              <button class="detail-tab" data-tab="all" id="tabAll">全部</button>
-            </div>
-            <div class="table-scroll">
-              <table>
-                <thead><tr>
-                  <th>日期</th><th>分类</th><th>对方</th><th>商品</th>
-                  <th>类型</th><th style="text-align:right">金额</th><th>方式</th>
-                </tr></thead>
-                <tbody id="tableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-
-    </div><!-- .accordion -->
-  </div><!-- #dashboard -->
+  </div>
 
   <!-- Footer -->
   <footer class="footer">
-    My Wealth · 数据仅在浏览器中处理 · 关闭页面即清除
+    My Wealth · 数据仅在浏览器中处理
   </footer>
 
 </div><!-- .app -->
 
-<!-- ===== Application Scripts ===== -->
+<!-- ===== Full-Screen Overlay ===== -->
+<div class="overlay" id="overlay">
+  <div class="overlay-bg"></div>
+  <div class="overlay-panel">
+    <div class="overlay-top">
+      <h2 class="overlay-title" id="overlayTitle"></h2>
+      <button class="overlay-close" id="overlayClose">
+        <svg width="20" height="20" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="overlay-body" id="overlayBody"></div>
+    <div class="overlay-filter" id="overlayFilter" style="display:none">
+      <span class="filter-tag" id="filterTag"></span>
+      <button class="filter-clear" id="filterClear">清除筛选</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Application ===== -->
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
