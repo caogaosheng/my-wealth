@@ -1,19 +1,12 @@
 /* ============================================================
-   My Wealth · charts.js — ECharts + 点击交互
+   My Wealth · charts.js — echarts-gl 3D 图表 + 点击交互
+   降级：echarts-gl 不可用时回退 2D
    ============================================================ */
 
 import { CAT_COLORS } from './parser.js';
 
 let trendChart, pieChart, barChart, dailyChart;
-
-export function chartTheme() {
-  return {
-    textStyle: { color: '#6e6e73' },
-    grid: { left: 55, right: 20, top: 10, bottom: 30 },
-    xAxis: { axisLine: { lineStyle: { color: '#e5e5ea' } }, axisTick: { show: false }, axisLabel: { color: '#8e8e93', fontSize: 11 } },
-    yAxis: { splitLine: { lineStyle: { color: '#f0f0f0' } }, axisLabel: { color: '#8e8e93', fontSize: 11 } },
-  };
-}
+const hasGL = () => typeof echarts !== 'undefined' && echarts.gl && window.__DEPS.ecgl;
 
 export function disposeAll() {
   [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.dispose(); });
@@ -24,133 +17,208 @@ export function resizeAll() {
   [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.resize(); });
 }
 
-// ----- 渲染月度趋势 -----
+function getDom() { return document.getElementById('overlayChart'); }
+
+// ============================================================
+// 趋势 — bar3D
+// ============================================================
 export function renderTrend(allData, onClick) {
-  const dom = document.getElementById('overlayChart');
-  if (!dom) return;
-  if (trendChart && !trendChart.isDisposed()) trendChart.dispose();
-  trendChart = echarts.init(dom);
+  const dom = getDom(); if (!dom) return;
+  disposeAll();
+  const expenses = allData.filter(d => d.ie === '支出');
+  const mm = {}; expenses.forEach(d => { mm[d.month] = (mm[d.month] || 0) + d.amount; });
+  const months = Object.keys(mm).sort();
+  const maxV = Math.max(...Object.values(mm), 1);
 
-  const monthlyMap = {};
-  allData.forEach(d => { if (d.ie === '支出') monthlyMap[d.month] = (monthlyMap[d.month] || 0) + d.amount; });
-  const months = Object.keys(monthlyMap).sort();
-  const values = months.map(m => +monthlyMap[m].toFixed(2));
-  const avg = values.reduce((a, b) => a + b, 0) / (values.length || 1);
-
-  trendChart.setOption({
-    ...chartTheme(),
-    tooltip: { trigger: 'axis', valueFormatter: v => '¥' + v.toFixed(2) },
-    xAxis: { ...chartTheme().xAxis, data: months },
-    yAxis: { ...chartTheme().yAxis, axisLabel: { ...chartTheme().yAxis.axisLabel, formatter: v => '¥' + (v >= 10000 ? (v / 10000).toFixed(1) + '万' : v) } },
-    series: [{
-      type: 'line', data: values, smooth: true, symbol: 'circle', symbolSize: 10,
-      lineStyle: { width: 3, color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#0071e3' }, { offset: 1, color: '#5856d6' }]) },
-      itemStyle: { color: '#0071e3', borderColor: '#fff', borderWidth: 2 },
-      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0,113,227,.12)' }, { offset: 1, color: 'rgba(0,113,227,0)' }]) },
-      markLine: { silent: true, symbol: 'none', data: [{ yAxis: avg, name: '月均' }], lineStyle: { color: '#ff9500', type: 'dashed', width: 1.5 }, label: { color: '#ff9500', fontSize: 11, formatter: '月均 ¥{c}' } },
-    }],
-  });
+  if (hasGL()) {
+    trendChart = echarts.init(dom);
+    trendChart.setOption({
+      tooltip: {},
+      grid3D: { boxWidth: months.length * 18, boxDepth: 30, boxHeight: 50, viewControl: { alpha: 25, beta: 20, distance: 160, autoRotate: true, autoRotateSpeed: 3 }, light: { main: { intensity: 1.2 }, ambient: { intensity: 0.6 } } },
+      xAxis3D: { type: 'category', data: months, name: '', axisLabel: { fontSize: 11, color: '#555' } },
+      yAxis3D: { type: 'category', data: ['支出'], axisLabel: { fontSize: 10, color: '#999' } },
+      zAxis3D: { type: 'value', name: '金额', axisLabel: { fontSize: 10, formatter: v => v >= 10000 ? (v / 10000).toFixed(1) + '万' : v } },
+      visualMap: { show: false, min: 0, max: maxV, inRange: { color: ['#c4e0ff', '#0071e3', '#5856d6'] } },
+      series: [{
+        type: 'bar3D', data: months.map((m, i) => [i, 0, +mm[m].toFixed(2)]),
+        shading: 'lambert', barSize: 1.2, label: { show: false },
+        emphasis: { label: { show: true, fontSize: 14, formatter: p => months[p.data[0]] + '\n¥' + p.data[2].toFixed(0) } },
+      }],
+    });
+  } else {
+    // 2D 降级
+    trendChart = echarts.init(dom);
+    const values = months.map(m => +mm[m].toFixed(2));
+    const avg = values.reduce((a, b) => a + b, 0) / (values.length || 1);
+    trendChart.setOption({
+      textStyle: { color: '#6e6e73' },
+      grid: { left: 55, right: 20, top: 10, bottom: 30 },
+      xAxis: { data: months, axisLabel: { color: '#8e8e93', fontSize: 11 } },
+      yAxis: { axisLabel: { color: '#8e8e93', fontSize: 11, formatter: v => '¥' + (v >= 10000 ? (v / 10000).toFixed(1) + '万' : v) } },
+      tooltip: { trigger: 'axis', valueFormatter: v => '¥' + v.toFixed(2) },
+      series: [{
+        type: 'line', data: values, smooth: true, symbol: 'circle', symbolSize: 10,
+        lineStyle: { width: 3, color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#0071e3' }, { offset: 1, color: '#5856d6' }]) },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0,113,227,.12)' }, { offset: 1, color: 'rgba(0,113,227,0)' }]) },
+        markLine: { silent: true, symbol: 'none', data: [{ yAxis: avg }], lineStyle: { color: '#ff9500', type: 'dashed' }, label: { color: '#ff9500', fontSize: 11, formatter: '月均 ¥{c}' } },
+      }],
+    });
+  }
 
   if (onClick) {
     trendChart.off('click');
-    trendChart.on('click', params => { if (params.name) onClick({ type: 'month', value: params.name }); });
+    trendChart.on('click', params => {
+      const idx = hasGL() ? params.data?.[0] : params.dataIndex;
+      if (idx !== undefined && months[idx]) onClick({ type: 'month', value: months[idx] });
+    });
   }
 }
 
-// ----- 渲染分类饼图 -----
+// ============================================================
+// 分类占比 — scatter3D 气泡
+// ============================================================
 export function renderPie(data, onClick) {
-  const dom = document.getElementById('overlayChart');
-  if (!dom) return;
+  const dom = getDom(); if (!dom) return;
   if (pieChart && !pieChart.isDisposed()) pieChart.dispose();
-  pieChart = echarts.init(dom);
-
   const expenses = data.filter(d => d.ie === '支出');
-  const catMap = {};
-  expenses.forEach(d => { catMap[d.category] = (catMap[d.category] || 0) + d.amount; });
-  const entries = Object.entries(catMap).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const cm = {}; expenses.forEach(d => { cm[d.category] = (cm[d.category] || 0) + d.amount; });
+  const entries = Object.entries(cm).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const colors = entries.map(([name]) => CAT_COLORS[name] || '#8e8e93');
 
-  pieChart.setOption({
-    tooltip: { trigger: 'item', valueFormatter: v => '¥' + v.toFixed(2) },
-    legend: { orient: 'vertical', right: 10, top: 'center', textStyle: { color: '#6e6e73', fontSize: 11 }, itemWidth: 10, itemHeight: 10 },
-    series: [{
-      type: 'pie', radius: ['48%', '78%'], center: ['38%', '50%'],
-      avoidLabelOverlap: false, itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
-      label: { show: false },
-      emphasis: { label: { show: true, fontSize: 15, fontWeight: 'bold' }, scaleSize: 10 },
-      data: entries.map(([name, value]) => ({ name, value: +value.toFixed(2), itemStyle: { color: CAT_COLORS[name] || '#8e8e93' } })),
-    }],
-  });
+  if (hasGL()) {
+    pieChart = echarts.init(dom);
+    const scatterData = entries.map(([name, v], i) => {
+      const angle = (i / entries.length) * Math.PI * 2;
+      const r = 6 + v / (entries[0]?.[1] || 1) * 3;
+      return { name, value: [Math.cos(angle) * r, Math.sin(angle) * r, +v.toFixed(2)], itemStyle: { color: colors[i] } };
+    });
+
+    pieChart.setOption({
+      tooltip: { formatter: p => `${p.name}<br/>¥${Number(p.value[2]).toFixed(2)}` },
+      grid3D: { boxWidth: 30, boxDepth: 30, boxHeight: 10, viewControl: { alpha: 30, beta: 30, autoRotate: true, autoRotateSpeed: 4, distance: 100 }, light: { main: { intensity: 1.5 }, ambient: { intensity: 0.5 } } },
+      xAxis3D: { type: 'value', axisLabel: { show: false }, axisLine: { show: false }, splitLine: { show: false } },
+      yAxis3D: { type: 'value', axisLabel: { show: false }, axisLine: { show: false }, splitLine: { show: false } },
+      zAxis3D: { type: 'value', axisLabel: { fontSize: 10, formatter: v => '¥' + (v >= 10000 ? (v / 10000).toFixed(1) + '万' : v) } },
+      series: [{
+        type: 'scatter3D', data: scatterData.map(d => d.value),
+        symbolSize: v => 8 + (v[2] / (entries[0]?.[1] || 1)) * 16,
+        itemStyle: { opacity: 0.85 },
+        emphasis: { label: { show: true, formatter: p => scatterData[p.dataIndex]?.name || '', fontSize: 14, fontWeight: 'bold' } },
+      }],
+      visualMap: { show: false, min: 0, max: entries[0]?.[1] || 100, inRange: { color: colors } },
+    });
+  } else {
+    // 2D 降级
+    pieChart = echarts.init(dom);
+    pieChart.setOption({
+      tooltip: { trigger: 'item', valueFormatter: v => '¥' + v.toFixed(2) },
+      legend: { orient: 'vertical', right: 10, top: 'center', textStyle: { color: '#6e6e73', fontSize: 11 }, itemWidth: 10, itemHeight: 10 },
+      series: [{
+        type: 'pie', radius: ['48%', '78%'], center: ['38%', '50%'],
+        avoidLabelOverlap: false, itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
+        label: { show: false },
+        emphasis: { label: { show: true, fontSize: 15, fontWeight: 'bold' } },
+        data: entries.map(([name, value]) => ({ name, value: +value.toFixed(2), itemStyle: { color: colors[entries.indexOf([name, value])] } })),
+      }],
+    });
+  }
 
   if (onClick) {
     pieChart.off('click');
-    pieChart.on('click', params => { if (params.name) onClick({ type: 'category', value: params.name }); });
+    pieChart.on('click', params => {
+      const name = params.name || params.seriesName;
+      if (name) onClick({ type: 'category', value: name });
+    });
   }
-
-  // 返回分类数据供 3D 球体使用
-  return catMap;
 }
 
-// ----- 渲染消费对方 Top 15 -----
+// ============================================================
+// Top 15 — bar3D
+// ============================================================
 export function renderBar(data, onClick) {
-  const dom = document.getElementById('overlayChart');
-  if (!dom) return;
+  const dom = getDom(); if (!dom) return;
   if (barChart && !barChart.isDisposed()) barChart.dispose();
+  const expenses = data.filter(d => d.ie === '支出');
+  const cpm = {}; expenses.forEach(d => { cpm[d.counterparty] = (cpm[d.counterparty] || 0) + d.amount; });
+  const top = Object.entries(cpm).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const names = top.map(t => t[0].length > 8 ? t[0].slice(0, 7) + '…' : t[0]).reverse();
+  const values = top.map(t => +t[1].toFixed(2)).reverse();
+  const maxV = Math.max(...values, 1);
+
   barChart = echarts.init(dom);
 
-  const expenses = data.filter(d => d.ie === '支出');
-  const cpMap = {};
-  expenses.forEach(d => { cpMap[d.counterparty] = (cpMap[d.counterparty] || 0) + d.amount; });
-  const top = Object.entries(cpMap).sort((a, b) => b[1] - a[1]).slice(0, 15);
-
-  barChart.setOption({
-    ...chartTheme(),
-    grid: { ...chartTheme().grid, left: 110 },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => '¥' + v.toFixed(2) },
-    xAxis: { ...chartTheme().xAxis, type: 'value', axisLabel: { ...chartTheme().xAxis.axisLabel, formatter: v => '¥' + (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v) } },
-    yAxis: { type: 'category', data: top.map(t => t[0]).reverse(), axisLabel: { color: '#1d1d1f', fontSize: 11, width: 100, overflow: 'truncate' }, axisLine: { lineStyle: { color: '#e5e5ea' } } },
-    series: [{
-      type: 'bar', data: top.map(t => +t[1].toFixed(2)).reverse(),
-      itemStyle: { borderRadius: [0, 8, 8, 0], color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#0071e3' }, { offset: 1, color: '#5856d6' }]) },
-      label: { show: true, position: 'right', color: '#8e8e93', fontSize: 10, formatter: p => '¥' + (p.value >= 1000 ? (p.value / 1000).toFixed(1) + 'k' : p.value) },
-    }],
-  });
+  if (hasGL()) {
+    barChart.setOption({
+      tooltip: {},
+      grid3D: { boxWidth: 120, boxDepth: 30, boxHeight: 50, viewControl: { alpha: 20, beta: 25, distance: 100, autoRotate: true, autoRotateSpeed: 3 } },
+      xAxis3D: { type: 'category', data: names, axisLabel: { fontSize: 10, color: '#555', rotate: 15 } },
+      yAxis3D: { type: 'category', data: ['金额'], axisLabel: { fontSize: 10, color: '#999' } },
+      zAxis3D: { type: 'value', axisLabel: { fontSize: 10, formatter: v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v } },
+      visualMap: { show: false, min: 0, max: maxV, inRange: { color: ['#c4e0ff', '#0071e3', '#5856d6'] } },
+      series: [{ type: 'bar3D', data: values.map((v, i) => [i, 0, v]), shading: 'lambert', emphasis: { label: { show: true, fontSize: 12, formatter: p => '¥' + p.data[2].toFixed(0) } } }],
+    });
+  } else {
+    barChart.setOption({
+      textStyle: { color: '#6e6e73' },
+      grid: { left: 110, right: 20, top: 10, bottom: 30 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => '¥' + v.toFixed(2) },
+      xAxis: { type: 'value', axisLabel: { color: '#8e8e93', fontSize: 11 } },
+      yAxis: { type: 'category', data: names, axisLabel: { color: '#1d1d1f', fontSize: 11 } },
+      series: [{ type: 'bar', data: values, itemStyle: { borderRadius: [0, 8, 8, 0], color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#0071e3' }, { offset: 1, color: '#5856d6' }]) }, label: { show: true, position: 'right', color: '#8e8e93', fontSize: 10 } }],
+    });
+  }
 
   if (onClick) {
     barChart.off('click');
-    barChart.on('click', params => { if (params.name) onClick({ type: 'counterparty', value: params.name }); });
+    barChart.on('click', params => {
+      const name = hasGL() ? top[15 - 1 - params.data[0]]?.[0] : params.name;
+      if (name) onClick({ type: 'counterparty', value: name });
+    });
   }
 }
 
-// ----- 渲染每日分布 -----
+// ============================================================
+// 每日分布 — bar3D
+// ============================================================
 export function renderDaily(data, onClick) {
-  const dom = document.getElementById('overlayChart');
-  if (!dom) return;
+  const dom = getDom(); if (!dom) return;
   if (dailyChart && !dailyChart.isDisposed()) dailyChart.dispose();
+  const expenses = data.filter(d => d.ie === '支出');
+  const dm = {}; expenses.forEach(d => { dm[d.date] = (dm[d.date] || 0) + d.amount; });
+  const entries = Object.entries(dm).sort((a, b) => a[0].localeCompare(b[0]));
+  const labels = entries.map(e => e[0].substring(5));
+  const values = entries.map(e => +e[1].toFixed(2));
+  const maxV = Math.max(...values, 1);
+
   dailyChart = echarts.init(dom);
 
-  const expenses = data.filter(d => d.ie === '支出');
-  const dailyMap = {};
-  expenses.forEach(d => { dailyMap[d.date] = (dailyMap[d.date] || 0) + d.amount; });
-  const entries = Object.entries(dailyMap).sort((a, b) => a[0].localeCompare(b[0]));
-  const maxVal = Math.max(...entries.map(e => e[1]), 1);
-
-  dailyChart.setOption({
-    ...chartTheme(),
-    tooltip: { trigger: 'axis', valueFormatter: v => '¥' + v.toFixed(2) },
-    xAxis: { ...chartTheme().xAxis, data: entries.map(e => e[0].substring(5)), axisLabel: { ...chartTheme().xAxis.axisLabel, rotate: entries.length > 35 ? 45 : 0, fontSize: 10 } },
-    yAxis: { ...chartTheme().yAxis },
-    series: [{
-      type: 'bar', data: entries.map(e => +e[1].toFixed(2)),
-      itemStyle: { borderRadius: [4, 4, 0, 0], color: p => { const r = p.value / maxVal; return r > .7 ? '#ff3b30' : r > .4 ? '#ff9500' : r > .15 ? '#007aff' : '#34c759'; } },
-    }],
-  });
+  if (hasGL()) {
+    const colors = values.map(v => { const r = v / maxV; return r > .7 ? '#ff3b30' : r > .4 ? '#ff9500' : r > .15 ? '#007aff' : '#34c759'; });
+    dailyChart.setOption({
+      tooltip: {},
+      grid3D: { boxWidth: entries.length * 3.5, boxDepth: 30, boxHeight: 50, viewControl: { alpha: 25, beta: 25, distance: entries.length < 30 ? 120 : 200, autoRotate: true, autoRotateSpeed: 4 } },
+      xAxis3D: { type: 'category', data: labels, axisLabel: { fontSize: 9, color: '#555', rotate: entries.length > 30 ? 30 : 0, interval: entries.length > 30 ? 3 : 0 } },
+      yAxis3D: { type: 'category', data: ['日支出'], axisLabel: { fontSize: 10, color: '#999' } },
+      zAxis3D: { type: 'value', axisLabel: { fontSize: 10, formatter: v => '¥' + v } },
+      visualMap: { show: false, min: 0, max: maxV, inRange: { color: ['#c4e0ff', '#0071e3', '#ff9500', '#ff3b30'] } },
+      series: [{ type: 'bar3D', data: values.map((v, i) => ({ value: [i, 0, v], itemStyle: { color: colors[i] } })), shading: 'lambert' }],
+    });
+  } else {
+    dailyChart.setOption({
+      textStyle: { color: '#6e6e73' },
+      grid: { left: 55, right: 20, top: 10, bottom: 30 },
+      tooltip: { trigger: 'axis', valueFormatter: v => '¥' + v.toFixed(2) },
+      xAxis: { data: labels, axisLabel: { color: '#8e8e93', fontSize: 10, rotate: entries.length > 35 ? 45 : 0 } },
+      yAxis: { axisLabel: { color: '#8e8e93', fontSize: 11 } },
+      series: [{ type: 'bar', data: values, itemStyle: { borderRadius: [4, 4, 0, 0], color: p => { const r = p.value / maxV; return r > .7 ? '#ff3b30' : r > .4 ? '#ff9500' : r > .15 ? '#007aff' : '#34c759'; } } }],
+    });
+  }
 
   if (onClick) {
     dailyChart.off('click');
     dailyChart.on('click', params => {
-      if (params.dataIndex !== undefined && entries[params.dataIndex]) {
-        onClick({ type: 'date', value: entries[params.dataIndex][0] });
-      }
+      const idx = hasGL() ? params.data?.[0] : params.dataIndex;
+      if (idx !== undefined && entries[idx]) onClick({ type: 'date', value: entries[idx][0] });
     });
   }
 }

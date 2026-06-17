@@ -1,19 +1,16 @@
 /* ============================================================
-   My Wealth · ui.js — 覆盖层/模块导航/Windows按钮/侧边栏/KPI/表格
+   My Wealth · ui.js — 覆盖层/导航/Windows按钮/KPI/表格
    ============================================================ */
 
 import { CAT_COLORS, fmtMoney } from './parser.js';
 import { resizeAll } from './charts.js';
 
-// ----- 全局状态 -----
 let currentTab = 'out';
 export function getCurrentTab() { return currentTab; }
 
-// ============================================================
-// 覆盖层
-// ============================================================
 let isMaximized = false;
 
+// ----- 覆盖层 -----
 export function openOverlay(title) {
   const overlay = document.getElementById('overlay');
   const titleEl = document.getElementById('overlayTitle');
@@ -23,6 +20,8 @@ export function openOverlay(title) {
   isMaximized = false;
   const panel = overlay.querySelector('.overlay-panel');
   if (panel) panel.classList.remove('maximized');
+  // 确保图表容器可见
+  restoreChartLayout();
 }
 
 export function closeOverlay() {
@@ -32,9 +31,8 @@ export function closeOverlay() {
   isMaximized = false;
   const panel = overlay.querySelector('.overlay-panel');
   if (panel) panel.classList.remove('maximized');
-  // 清理图表
   import('./charts.js').then(m => m.disposeAll());
-  import('./effects.js').then(m => m.hide3DBallChart());
+  restoreChartLayout();
 }
 
 export function toggleMaximize() {
@@ -45,21 +43,24 @@ export function toggleMaximize() {
   setTimeout(() => import('./charts.js').then(m => m.resizeAll()), 500);
 }
 
+function restoreChartLayout() {
+  const chartDom = document.getElementById('overlayChart');
+  const left = document.getElementById('overlayLeft');
+  const right = document.getElementById('overlayRight');
+  if (chartDom) chartDom.style.display = '';
+  if (left) left.style.flex = '';
+  if (right) { right.style.width = ''; right.style.borderLeft = ''; right.style.flex = ''; }
+}
+
 export function initOverlayButtons() {
   document.getElementById('btnClose')?.addEventListener('click', closeOverlay);
   document.getElementById('btnMin')?.addEventListener('click', closeOverlay);
   document.getElementById('btnMax')?.addEventListener('click', toggleMaximize);
-
-  // 点击背景关闭
   document.querySelector('.overlay-bg')?.addEventListener('click', closeOverlay);
-
-  // Escape 关闭
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeOverlay(); });
 }
 
-// ============================================================
-// 模块导航
-// ============================================================
+// ----- 模块导航 -----
 export function initModuleNav(onSelect) {
   document.querySelectorAll('.module-tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -70,9 +71,7 @@ export function initModuleNav(onSelect) {
   });
 }
 
-// ============================================================
-// 右侧明细表格
-// ============================================================
+// ----- 右侧明细 -----
 export function renderOverlayTable(data) {
   let rows;
   if (currentTab === 'out') rows = data.filter(d => d.ie === '支出');
@@ -107,9 +106,7 @@ export function initDetailTabs(onChange) {
   });
 }
 
-// ============================================================
-// KPI 卡片
-// ============================================================
+// ----- KPI -----
 export function renderKPIs(filtered) {
   const expenses = filtered.filter(d => d.ie === '支出');
   const incomes = filtered.filter(d => d.ie === '收入');
@@ -125,10 +122,9 @@ export function renderKPIs(filtered) {
   setText('kpiAvg', dates.length ? '¥' + fmtMoney(totalOut / dates.length) : '--');
   setText('kpiAvgSub', dates.length + ' 个支出日');
 
-  const dailyMap = {};
-  expenses.forEach(d => { dailyMap[d.date] = (dailyMap[d.date] || 0) + d.amount; });
-  const maxEntry = Object.entries(dailyMap).sort((a, b) => b[1] - a[1])[0];
-  if (maxEntry) { setText('kpiMax', '¥' + fmtMoney(maxEntry[1])); setText('kpiMaxSub', maxEntry[0]); }
+  const dm = {}; expenses.forEach(d => { dm[d.date] = (dm[d.date] || 0) + d.amount; });
+  const maxE = Object.entries(dm).sort((a, b) => b[1] - a[1])[0];
+  if (maxE) { setText('kpiMax', '¥' + fmtMoney(maxE[1])); setText('kpiMaxSub', maxE[0]); }
 
   document.querySelectorAll('.kpi-card').forEach(c => { c.classList.remove('count-anim'); void c.offsetWidth; c.classList.add('count-anim'); });
 }
@@ -148,69 +144,35 @@ export function initKPICards() {
   });
 }
 
-// ============================================================
-// 月份筛选
-// ============================================================
+// ----- 月份 -----
 export function renderMonthTabs(allData, currentMonth, onChange) {
   const months = [...new Set(allData.map(d => d.month))].sort();
-  const container = document.getElementById('monthTabs');
-  if (!container) return;
-  container.innerHTML = '';
-  [{ val: 'all', label: '📆 全部' }, ...months.map(m => ({ val: m, label: m }))]
-    .forEach(({ val, label }) => {
-      const btn = document.createElement('button');
-      btn.className = 'month-tab' + (currentMonth === val ? ' active' : '');
-      btn.textContent = label;
-      btn.addEventListener('click', () => {
-        container.querySelectorAll('.month-tab').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        onChange(val);
-      });
-      container.appendChild(btn);
-    });
+  const c = document.getElementById('monthTabs'); if (!c) return;
+  c.innerHTML = '';
+  [{ val: 'all', label: '📆 全部' }, ...months.map(m => ({ val: m, label: m }))].forEach(({ val, label }) => {
+    const btn = document.createElement('button');
+    btn.className = 'month-tab' + (currentMonth === val ? ' active' : '');
+    btn.textContent = label;
+    btn.addEventListener('click', () => { c.querySelectorAll('.month-tab').forEach(b => b.classList.remove('active')); btn.classList.add('active'); onChange(val); });
+    c.appendChild(btn);
+  });
 }
 
-// ============================================================
-// 上传区
-// ============================================================
+// ----- 上传 -----
 export function initUpload(onFile) {
-  const hero = document.getElementById('uploadHero');
-  const input = document.getElementById('fileInput');
+  const hero = document.getElementById('uploadHero'), input = document.getElementById('fileInput');
   if (!hero || !input) return;
   hero.addEventListener('dragover', e => { e.preventDefault(); hero.classList.add('dragover'); });
   hero.addEventListener('dragleave', () => hero.classList.remove('dragover'));
   hero.addEventListener('drop', e => { e.preventDefault(); hero.classList.remove('dragover'); if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); });
   input.addEventListener('change', () => { if (input.files[0]) onFile(input.files[0]); });
-  document.getElementById('btnUpload')?.addEventListener('click', () => input.click());
 }
 
-export function showUploadHero() {
-  setDisplay('uploadHero', '');
-  setDisplay('dashboard', 'none');
-}
+export function showUploadHero() { setDisplay('uploadHero', ''); setDisplay('dashboard', 'none'); }
+export function hideUploadHero() { setDisplay('uploadHero', 'none'); setDisplay('dashboard', ''); }
 
-export function hideUploadHero() {
-  setDisplay('uploadHero', 'none');
-  setDisplay('dashboard', '');
-}
-
-// ============================================================
-// 侧边栏
-// ============================================================
-export function initSidebar() {
-  const toggle = document.getElementById('fxToggle');
-  const panel = document.getElementById('fxPanel');
-  if (!toggle || !panel) return;
-  toggle.addEventListener('click', () => panel.classList.toggle('open'));
-  document.addEventListener('click', e => {
-    if (!e.target.closest('#fxSidebar')) panel.classList.remove('open');
-  });
-}
-
-// ============================================================
-// 工具函数
-// ============================================================
-function setText(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+// ----- helpers -----
+function setText(id, t) { const el = document.getElementById(id); if (el) el.textContent = t; }
 function setDisplay(id, v) { const el = document.getElementById(id); if (el) el.style.display = v; }
-function hexToRgba(hex, a) { const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return `rgba(${r},${g},${b},${a})`; }
+function hexToRgba(h, a) { const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16); return `rgba(${r},${g},${b},${a})`; }
 function escHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }

@@ -19,6 +19,11 @@
     s.onerror=function(){window.__dbg('ERROR','ECharts 失败!')};
     document.head.appendChild(s);"></script>
 
+<!-- CDN: ECharts GL (3D 图表) -->
+<script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.9/dist/echarts-gl.min.js"
+  onload="window.__DEPS.ecgl=true;window.__dbg('CDN','ECharts GL ✓')"
+  onerror="window.__dbg('WARN','ECharts GL 降级为2D')"></script>
+
 <!-- CDN: SheetJS -->
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"
   onload="window.__DEPS.xlsx=true;window.__dbg('CDN','SheetJS ✓')"
@@ -28,12 +33,8 @@
 
 <canvas id="threeBg"></canvas>
 
-<!-- ===== Particle canvas (effect 1) ===== -->
-<canvas id="particleCanvas" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;z-index:200;pointer-events:none"></canvas>
-
 <div class="app">
 
-  <!-- Header -->
   <header class="header-glass">
     <div>
       <h1>💰 My Wealth</h1>
@@ -45,7 +46,6 @@
     </div>
   </header>
 
-  <!-- Upload Hero -->
   <section class="upload-hero" id="uploadHero">
     <div class="uh-icon">📊</div>
     <h3>开始分析你的财务</h3>
@@ -55,10 +55,7 @@
     <p class="uh-hint">🔒 数据仅存浏览器内存，关闭即清除</p>
   </section>
 
-  <!-- Dashboard -->
   <div id="dashboard" style="display:none">
-
-    <!-- KPI Cards -->
     <div class="kpi-grid">
       <div class="kpi-card kpi-red"><div class="kpi-label">总支出</div><div class="kpi-value" id="kpiOut">--</div><div class="kpi-sub" id="kpiOutSub"></div></div>
       <div class="kpi-card kpi-green"><div class="kpi-label">总收入</div><div class="kpi-value" id="kpiIn">--</div><div class="kpi-sub" id="kpiInSub"></div></div>
@@ -67,10 +64,8 @@
       <div class="kpi-card kpi-orange"><div class="kpi-label">最高单日支出</div><div class="kpi-value" id="kpiMax">--</div><div class="kpi-sub" id="kpiMaxSub"></div></div>
     </div>
 
-    <!-- Month Tabs -->
     <nav class="month-tabs" id="monthTabs"></nav>
 
-    <!-- Module Navigation -->
     <nav class="module-nav">
       <button class="module-tab active" data-module="trend"><span class="mt-icon">📈</span><span class="mt-label">月度趋势</span></button>
       <button class="module-tab" data-module="pie"><span class="mt-icon">🍩</span><span class="mt-label">分类占比</span></button>
@@ -79,49 +74,29 @@
       <button class="module-tab" data-module="table"><span class="mt-icon">📋</span><span class="mt-label">明细</span></button>
     </nav>
 
-    <!-- Preview Area -->
     <div class="preview-area" id="previewArea">
       <div class="preview-hint">👆 点击上方模块查看详情</div>
     </div>
-
   </div>
 
   <footer class="footer">My Wealth · 数据仅在浏览器中处理</footer>
 </div>
 
-<!-- ===== Effects Sidebar ===== -->
-<div class="fx-sidebar" id="fxSidebar">
-  <div class="fx-toggle" id="fxToggle">⚙</div>
-  <div class="fx-panel" id="fxPanel">
-    <div class="fx-title">特效方案</div>
-    <label class="fx-option active"><input type="radio" name="fx" value="0" checked><span>默认</span></label>
-    <label class="fx-option"><input type="radio" name="fx" value="1"><span>✨ 粒子过渡</span></label>
-    <label class="fx-option"><input type="radio" name="fx" value="2"><span>🌐 3D 球体</span></label>
-    <label class="fx-option"><input type="radio" name="fx" value="3"><span>💫 光标光晕</span></label>
-    <label class="fx-option"><input type="radio" name="fx" value="4"><span>🪟 玻璃视差</span></label>
-    <label class="fx-option"><input type="radio" name="fx" value="5"><span>🌊 波纹反馈</span></label>
-  </div>
-</div>
-
-<!-- ===== Full-Screen Overlay ===== -->
+<!-- Full-Screen Overlay -->
 <div class="overlay" id="overlay">
   <div class="overlay-bg"></div>
   <div class="overlay-panel">
     <div class="overlay-top">
-      <div class="overlay-top-left">
-        <h2 class="overlay-title" id="overlayTitle"></h2>
-      </div>
+      <h2 class="overlay-title" id="overlayTitle"></h2>
       <div class="win-btns">
         <button class="win-btn win-min" title="最小化" id="btnMin">─</button>
         <button class="win-btn win-max" title="最大化" id="btnMax">□</button>
         <button class="win-btn win-close" title="关闭" id="btnClose">✕</button>
       </div>
     </div>
-    <div class="overlay-body" id="overlayBody">
+    <div class="overlay-body">
       <div class="overlay-left" id="overlayLeft">
         <div class="chart-box" id="overlayChart"></div>
-        <!-- 3D ball container (effect 2) -->
-        <div class="ball-container" id="ballContainer" style="display:none"></div>
       </div>
       <div class="overlay-right" id="overlayRight">
         <div class="detail-tabs" id="detailTabs">

@@ -1,5 +1,5 @@
 /* ============================================================
-   My Wealth · main.js — 应用入口：状态 + 编排 + 覆盖层交互
+   My Wealth · main.js — 入口：状态 + 编排 + 覆盖层交互
    ============================================================ */
 
 import { parseExcel } from './parser.js';
@@ -8,23 +8,18 @@ import {
   openOverlay, closeOverlay, initOverlayButtons,
   initModuleNav, initDetailTabs,
   renderKPIs, renderMonthTabs, renderOverlayTable,
-  initKPICards, initUpload, showUploadHero, hideUploadHero, initSidebar,
+  initKPICards, initUpload, showUploadHero, hideUploadHero,
 } from './ui.js';
 import { initThreeBackground } from './three-bg.js';
-import { initEffects, getCurrentEffect, playParticleTransition, render3DBall, hide3DBallChart } from './effects.js';
 
 // ============================================================
 // 状态
 // ============================================================
 let allData = [];
 let currentMonth = 'all';
-let currentModule = null;       // 'trend'|'pie'|'bar'|'daily'|'table'
-let overlayFilter = null;       // {type, value} | null
+let overlayFilter = null;
 
-// ============================================================
-// 调试
-// ============================================================
-window.__DEPS = { three: false, echarts: false, xlsx: false };
+window.__DEPS = { three: false, echarts: false, xlsx: false, ecgl: false };
 window.__dbg = (tag, msg) => console.log(`[${tag}] ${msg}`);
 
 // ============================================================
@@ -42,31 +37,20 @@ function handleFile(file) {
       __dbg('UPLOAD', `解析 ${allData.length} 条`);
       currentMonth = 'all';
       document.getElementById('fileStatus').textContent = `✅ ${allData.length} 条`;
-      document.getElementById('dataRange').textContent =
-        `${allData[0]?.date} ~ ${allData[allData.length - 1]?.date}`;
+      document.getElementById('dataRange').textContent = `${allData[0]?.date} ~ ${allData[allData.length - 1]?.date}`;
       renderDashboard();
-    } catch (err) {
-      __dbg('ERROR', err.message);
-      console.error(err);
-      alert('解析失败：' + err.message);
-    }
+    } catch (err) { __dbg('ERROR', err.message); console.error(err); alert('解析失败：' + err.message); }
   };
   reader.readAsArrayBuffer(file);
 }
 
 // ============================================================
-// 仪表盘渲染
+// 仪表盘
 // ============================================================
 function renderDashboard() {
   if (!allData.length) return;
   hideUploadHero();
-
-  // 月份筛选（带 active 状态更新）
-  renderMonthTabs(allData, currentMonth, month => {
-    currentMonth = month;
-    applyMainFilters();
-  });
-
+  renderMonthTabs(allData, currentMonth, month => { currentMonth = month; applyMainFilters(); });
   applyMainFilters();
 }
 
@@ -76,84 +60,58 @@ function applyMainFilters() {
 }
 
 // ============================================================
-// 模块选择 → 打开覆盖层
+// 模块 → 覆盖层
 // ============================================================
 function openModule(moduleId) {
-  currentModule = moduleId;
   overlayFilter = null;
-
   const filtered = currentMonth === 'all' ? [...allData] : allData.filter(d => d.month === currentMonth);
   const titles = { trend: '月度支出趋势', pie: '支出分类占比', bar: '消费对方 Top 15', daily: '每日支出分布', table: '交易明细' };
   openOverlay(titles[moduleId]);
 
-  // 隐藏 3D 球体（如果之前开启）
-  hide3DBallChart();
-
-  // 重置右侧表格
-  renderOverlayTable(filtered);
-
-  // 粒子过渡动画
-  const eff = getCurrentEffect();
-  if (eff === 1) {
-    playParticleTransition(() => renderModuleChart(moduleId, filtered));
+  if (moduleId === 'table') {
+    // 明细模式：图表区隐藏，右侧占满
+    const chartDom = document.getElementById('overlayChart');
+    const left = document.getElementById('overlayLeft');
+    const right = document.getElementById('overlayRight');
+    if (chartDom) chartDom.style.display = 'none';
+    if (left) left.style.flex = '0 0 0%';
+    if (right) { right.style.flex = '1'; right.style.borderLeft = 'none'; }
+    disposeAll();
   } else {
     renderModuleChart(moduleId, filtered);
   }
+
+  renderOverlayTable(filtered);
 }
 
 function renderModuleChart(moduleId, filtered) {
   const filterFn = mkFilterFn(overlayFilter);
-  const filteredRight = overlayFilter ? filtered.filter(filterFn) : filtered;
+  const rightData = overlayFilter ? filtered.filter(filterFn) : filtered;
 
   switch (moduleId) {
     case 'trend':
-      renderTrend(allData, filter => {
-        overlayFilter = filter;
-        renderOverlayTable(filtered.filter(mkFilterFn(filter)));
-      });
+      renderTrend(allData, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
       break;
-    case 'pie': {
-      const catMap = renderPie(filtered, filter => {
-        overlayFilter = filter;
-        renderOverlayTable(filtered.filter(mkFilterFn(filter)));
-      });
-      // 特效 2：3D 球体
-      if (getCurrentEffect() === 2 && catMap) render3DBall(catMap);
+    case 'pie':
+      renderPie(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
       break;
-    }
     case 'bar':
-      renderBar(filtered, filter => {
-        overlayFilter = filter;
-        renderOverlayTable(filtered.filter(mkFilterFn(filter)));
-      });
+      renderBar(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
       break;
     case 'daily':
-      renderDaily(filtered, filter => {
-        overlayFilter = filter;
-        renderOverlayTable(filtered.filter(mkFilterFn(filter)));
-      });
-      break;
-    case 'table':
-      // 纯表格模式：左侧也显示表格
-      document.getElementById('overlayChart').innerHTML = '';
-      document.getElementById('overlayChart').style.display = 'none';
-      document.getElementById('overlayRight').style.width = '100%';
-      document.getElementById('overlayRight').style.borderLeft = 'none';
-      renderOverlayTable(filtered);
+      renderDaily(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
       break;
   }
-
-  renderOverlayTable(filteredRight);
+  renderOverlayTable(rightData);
 }
 
-function mkFilterFn(filter) {
-  if (!filter) return () => true;
-  const { type, value } = filter;
-  switch (type) {
-    case 'month': return d => d.month === value;
-    case 'category': return d => d.category === value;
-    case 'counterparty': return d => d.counterparty === value;
-    case 'date': return d => d.date === value;
+function mkFilterFn(f) {
+  if (!f) return () => true;
+  switch (f.type) {
+    case 'month': return d => d.month === f.value;
+    case 'category': return d => d.category === f.value;
+    case 'counterparty': return d => d.counterparty === f.value;
+    case 'date': return d => d.date === f.value;
     default: return () => true;
   }
 }
@@ -163,32 +121,19 @@ function mkFilterFn(filter) {
 // ============================================================
 function init() {
   __dbg('INIT', '启动');
-
-  // Three.js 背景
   if (window.__DEPS.three) initThreeBackground();
-
-  // UI
   initOverlayButtons();
   initModuleNav(openModule);
   initDetailTabs(() => {
     const filtered = currentMonth === 'all' ? [...allData] : allData.filter(d => d.month === currentMonth);
-    const right = overlayFilter ? filtered.filter(mkFilterFn(overlayFilter)) : filtered;
-    renderOverlayTable(right);
+    renderOverlayTable(overlayFilter ? filtered.filter(mkFilterFn(overlayFilter)) : filtered);
   });
   initKPICards();
-  initSidebar();
   initUpload(handleFile);
-
-  // 特效侧边栏
-  initEffects();
-
-  // 默认显示上传页
   showUploadHero();
-
   window.addEventListener('resize', resizeAll);
   __dbg('INIT', '就绪 ✅');
 }
 
-// 启动
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();
