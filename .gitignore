@@ -1,0 +1,14 @@
+# 微信支付账单原始文件（含个人敏感数据，绝不提交）
+*.xlsx
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+
+# Netlify
+.netlify/
