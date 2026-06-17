@@ -13,6 +13,11 @@ export function disposeAll() {
   trendChart = pieChart = barChart = dailyChart = previewChart = null;
 }
 
+export function disposeOverlayCharts() {
+  [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.dispose(); });
+  trendChart = pieChart = barChart = dailyChart = null;
+}
+
 export function resizeAll() {
   [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.resize(); });
 }

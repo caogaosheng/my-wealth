@@ -3,7 +3,7 @@
    ============================================================ */
 
 import { parseExcel } from './parser.js';
-import { renderTrend, renderPie, renderBar, renderDaily, renderPreviewTrend, renderIncomePie, resizeAll, disposeAll } from './charts.js';
+import { renderTrend, renderPie, renderBar, renderDaily, renderPreviewTrend, renderIncomePie, resizeAll, disposeOverlayCharts } from './charts.js';
 import {
   openOverlay, closeOverlay, initOverlayButtons,
   initModuleNav, initDetailTabs,
@@ -80,7 +80,7 @@ function openModule(moduleId) {
     if (cd) cd.style.display = 'none';
     if (left) left.style.flex = '0 0 0%';
     if (right) { right.style.flex = '1'; right.style.borderLeft = 'none'; }
-    disposeAll();
+    disposeOverlayCharts();
   } else if (moduleId === 'pie') {
     // 添加支出/收入切换按钮
     addPieToggle(filtered);
