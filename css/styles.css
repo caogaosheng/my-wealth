@@ -82,7 +82,8 @@ body{
 .mt-icon{font-size:16px}
 .mt-label{font-size:13px}
 
-.preview-area{background:var(--glass);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);border:1px solid var(--glass-border);border-radius:var(--radius);padding:80px 24px;box-shadow:var(--shadow);animation:fadeSlideUp .5s ease .25s backwards;text-align:center;min-height:300px;display:flex;align-items:center;justify-content:center}
+.preview-area{background:var(--glass);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);border:1px solid var(--glass-border);border-radius:var(--radius);padding:20px 24px;box-shadow:var(--shadow);animation:fadeSlideUp .5s ease .25s backwards;min-height:340px}
+.preview-chart-box{width:100%;height:320px}
 .preview-hint{font-size:15px;color:var(--text2)}
 
 /* ===== OVERLAY ===== */

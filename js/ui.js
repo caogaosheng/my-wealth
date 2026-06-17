@@ -114,9 +114,9 @@ export function renderKPIs(filtered) {
   const totalIn = incomes.reduce((s, d) => s + d.amount, 0);
   const dates = [...new Set(expenses.map(d => d.date))];
 
-  setText('kpiOut', '¥' + fmtMoney(totalOut));
+  setText('kpiOut', '-¥' + fmtMoney(totalOut));
   setText('kpiOutSub', expenses.length + ' 笔支出');
-  setText('kpiIn', '¥' + fmtMoney(totalIn));
+  setText('kpiIn', '+¥' + fmtMoney(totalIn));
   setText('kpiInSub', incomes.length + ' 笔收入');
   setText('kpiNet', (totalIn - totalOut >= 0 ? '+' : '') + '¥' + fmtMoney(totalIn - totalOut));
   setText('kpiAvg', dates.length ? '¥' + fmtMoney(totalOut / dates.length) : '--');

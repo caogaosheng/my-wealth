@@ -5,12 +5,12 @@
 
 import { CAT_COLORS } from './parser.js';
 
-let trendChart, pieChart, barChart, dailyChart;
+let trendChart, pieChart, barChart, dailyChart, previewChart;
 const hasGL = () => typeof echarts !== 'undefined' && echarts.gl && window.__DEPS.ecgl;
 
 export function disposeAll() {
-  [trendChart, pieChart, barChart, dailyChart].forEach(c => { if (c && !c.isDisposed()) c.dispose(); });
-  trendChart = pieChart = barChart = dailyChart = null;
+  [trendChart, pieChart, barChart, dailyChart, previewChart].forEach(c => { if (c && !c.isDisposed()) c.dispose(); });
+  trendChart = pieChart = barChart = dailyChart = previewChart = null;
 }
 
 export function resizeAll() {
@@ -171,7 +171,9 @@ export function renderBar(data, onClick) {
   if (onClick) {
     barChart.off('click');
     barChart.on('click', params => {
-      const name = hasGL() ? top[15 - 1 - params.data[0]]?.[0] : params.name;
+      const idx = params.dataIndex !== undefined ? params.dataIndex : (params.data?.[0]);
+      // bar3D: reversed, so original = top[14 - idx]; 2D: same
+      const name = top[top.length - 1 - idx]?.[0];
       if (name) onClick({ type: 'counterparty', value: name });
     });
   }
@@ -220,5 +222,69 @@ export function renderDaily(data, onClick) {
       const idx = hasGL() ? params.data?.[0] : params.dataIndex;
       if (idx !== undefined && entries[idx]) onClick({ type: 'date', value: entries[idx][0] });
     });
+  }
+}
+
+// ============================================================
+// 预览区 — 月度趋势（2D 紧凑版）
+// ============================================================
+export function renderPreviewTrend(allData) {
+  const dom = document.getElementById('previewChartBox');
+  if (!dom) return;
+  if (previewChart && !previewChart.isDisposed()) previewChart.dispose();
+  previewChart = echarts.init(dom);
+
+  const mm = {};
+  allData.forEach(d => { if (d.ie === '支出') mm[d.month] = (mm[d.month] || 0) + d.amount; });
+  const months = Object.keys(mm).sort();
+  const values = months.map(m => +mm[m].toFixed(2));
+  const avg = values.reduce((a, b) => a + b, 0) / (values.length || 1);
+
+  previewChart.setOption({
+    textStyle: { color: '#6e6e73' },
+    grid: { left: 55, right: 20, top: 15, bottom: 30 },
+    title: { text: '📈 月度支出趋势', left: 'center', textStyle: { fontSize: 14, fontWeight: 600, color: '#1d1d1f' } },
+    xAxis: { data: months, axisLabel: { color: '#8e8e93', fontSize: 11 } },
+    yAxis: { splitLine: { lineStyle: { color: '#f0f0f0' } }, axisLabel: { color: '#8e8e93', fontSize: 11, formatter: v => '¥' + (v >= 10000 ? (v / 10000).toFixed(1) + '万' : v) } },
+    tooltip: { trigger: 'axis', valueFormatter: v => '¥' + v.toFixed(2) },
+    series: [{
+      type: 'line', data: values, smooth: true, symbol: 'circle', symbolSize: 8,
+      lineStyle: { width: 2.5, color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#0071e3' }, { offset: 1, color: '#5856d6' }]) },
+      itemStyle: { color: '#0071e3', borderColor: '#fff', borderWidth: 2 },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0,113,227,.1)' }, { offset: 1, color: 'rgba(0,113,227,0)' }]) },
+      markLine: { silent: true, symbol: 'none', data: [{ yAxis: avg }], lineStyle: { color: '#ff9500', type: 'dashed' }, label: { color: '#ff9500', fontSize: 10, formatter: '月均 ¥{c}' } },
+    }],
+  });
+}
+
+// ============================================================
+// 收入分类占比（2D 环形图）
+// ============================================================
+export function renderIncomePie(data, onClick) {
+  const dom = document.getElementById('overlayChart');
+  if (!dom) return;
+  if (pieChart && !pieChart.isDisposed()) pieChart.dispose();
+  const incomes = data.filter(d => d.ie === '收入');
+  const cm = {};
+  incomes.forEach(d => { const cat = d.category === '📥 收入' ? '📥 收入' : (d.category || '其他'); cm[cat] = (cm[cat] || 0) + d.amount; });
+  const entries = Object.entries(cm).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const colors = ['#34c759', '#007aff', '#ff9500', '#af52de', '#5856d6', '#ff2d55', '#8e8e93'];
+
+  pieChart = echarts.init(dom);
+  pieChart.setOption({
+    tooltip: { trigger: 'item', valueFormatter: v => '¥' + v.toFixed(2) },
+    legend: { orient: 'vertical', right: 10, top: 'center', textStyle: { color: '#6e6e73', fontSize: 11 }, itemWidth: 10, itemHeight: 10 },
+    series: [{
+      type: 'pie', radius: ['48%', '78%'], center: ['38%', '50%'],
+      avoidLabelOverlap: false, itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
+      label: { show: false },
+      emphasis: { label: { show: true, fontSize: 15, fontWeight: 'bold' } },
+      data: entries.map(([name, value], i) => ({ name, value: +value.toFixed(2), itemStyle: { color: colors[i % colors.length] } })),
+    }],
+  });
+
+  if (onClick) {
+    pieChart.off('click');
+    pieChart.on('click', params => { if (params.name) onClick({ type: 'category', value: params.name }); });
   }
 }

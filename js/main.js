@@ -1,9 +1,9 @@
 /* ============================================================
-   My Wealth · main.js — 入口：状态 + 编排 + 覆盖层交互
+   My Wealth · main.js — 入口：状态 + 编排 + 覆盖层
    ============================================================ */
 
 import { parseExcel } from './parser.js';
-import { renderTrend, renderPie, renderBar, renderDaily, resizeAll, disposeAll } from './charts.js';
+import { renderTrend, renderPie, renderBar, renderDaily, renderPreviewTrend, renderIncomePie, resizeAll, disposeAll } from './charts.js';
 import {
   openOverlay, closeOverlay, initOverlayButtons,
   initModuleNav, initDetailTabs,
@@ -18,6 +18,7 @@ import { initThreeBackground } from './three-bg.js';
 let allData = [];
 let currentMonth = 'all';
 let overlayFilter = null;
+let pieMode = 'expense'; // 'expense' | 'income'
 
 window.__DEPS = { three: false, echarts: false, xlsx: false, ecgl: false };
 window.__dbg = (tag, msg) => console.log(`[${tag}] ${msg}`);
@@ -52,11 +53,15 @@ function renderDashboard() {
   hideUploadHero();
   renderMonthTabs(allData, currentMonth, month => { currentMonth = month; applyMainFilters(); });
   applyMainFilters();
+  // 预览区渲染月度趋势
+  setTimeout(() => renderPreviewTrend(allData), 100);
 }
 
 function applyMainFilters() {
   const filtered = currentMonth === 'all' ? [...allData] : allData.filter(d => d.month === currentMonth);
   renderKPIs(filtered);
+  // 刷新预览趋势
+  setTimeout(() => renderPreviewTrend(allData), 50);
 }
 
 // ============================================================
@@ -65,23 +70,65 @@ function applyMainFilters() {
 function openModule(moduleId) {
   overlayFilter = null;
   const filtered = currentMonth === 'all' ? [...allData] : allData.filter(d => d.month === currentMonth);
-  const titles = { trend: '月度支出趋势', pie: '支出分类占比', bar: '消费对方 Top 15', daily: '每日支出分布', table: '交易明细' };
+  const titles = { pie: '分类占比', bar: '消费对方 Top 15', daily: '每日支出分布', table: '交易明细' };
   openOverlay(titles[moduleId]);
 
   if (moduleId === 'table') {
-    // 明细模式：图表区隐藏，右侧占满
-    const chartDom = document.getElementById('overlayChart');
+    const cd = document.getElementById('overlayChart');
     const left = document.getElementById('overlayLeft');
     const right = document.getElementById('overlayRight');
-    if (chartDom) chartDom.style.display = 'none';
+    if (cd) cd.style.display = 'none';
     if (left) left.style.flex = '0 0 0%';
     if (right) { right.style.flex = '1'; right.style.borderLeft = 'none'; }
     disposeAll();
+  } else if (moduleId === 'pie') {
+    // 添加支出/收入切换按钮
+    addPieToggle(filtered);
+    renderPieChart(filtered);
   } else {
+    removePieToggle();
     renderModuleChart(moduleId, filtered);
   }
 
   renderOverlayTable(filtered);
+}
+
+function addPieToggle(filtered) {
+  const topLeft = document.querySelector('.overlay-top-left');
+  if (!topLeft || document.getElementById('pieToggle')) return;
+  const toggle = document.createElement('div');
+  toggle.id = 'pieToggle';
+  toggle.style.cssText = 'display:flex;gap:4px;margin-left:16px';
+  toggle.innerHTML = `
+    <button class="detail-tab active" data-pie="expense">支出占比</button>
+    <button class="detail-tab" data-pie="income">收入占比</button>
+  `;
+  topLeft.appendChild(toggle);
+  toggle.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      toggle.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      pieMode = btn.dataset.pie;
+      pieMode === 'expense' ? renderPieChart(filtered) : renderIncomeChart(filtered);
+      renderOverlayTable(filtered); // 清空筛选
+    });
+  });
+}
+
+function removePieToggle() {
+  const toggle = document.getElementById('pieToggle');
+  if (toggle) toggle.remove();
+  pieMode = 'expense';
+}
+
+function renderPieChart(filtered) {
+  overlayFilter = null;
+  renderPie(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
+}
+
+function renderIncomeChart(filtered) {
+  overlayFilter = null;
+  renderIncomePie(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
 }
 
 function renderModuleChart(moduleId, filtered) {
@@ -89,12 +136,6 @@ function renderModuleChart(moduleId, filtered) {
   const rightData = overlayFilter ? filtered.filter(filterFn) : filtered;
 
   switch (moduleId) {
-    case 'trend':
-      renderTrend(allData, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
-      break;
-    case 'pie':
-      renderPie(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
-      break;
     case 'bar':
       renderBar(filtered, filter => { overlayFilter = filter; renderOverlayTable(filtered.filter(mkFilterFn(filter))); });
       break;
