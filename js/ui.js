@@ -148,7 +148,8 @@ export function renderKPIs(filtered) {
   setText('kpiOutSub', expenses.length + ' 笔支出');
   setText('kpiIn', '¥' + fmtMoney(totalIn));
   setText('kpiInSub', incomes.length + ' 笔收入');
-  setText('kpiNet', (totalIn - totalOut >= 0 ? '+' : '') + '¥' + fmtMoney(totalIn - totalOut));
+  const net = totalIn - totalOut;
+  setText('kpiNet', (net >= 0 ? '+' : '-') + '¥' + fmtMoney(net));
   setText('kpiAvg', dates.length ? '¥' + fmtMoney(totalOut / dates.length) : '--');
   setText('kpiAvgSub', dates.length + ' 个支出日');
 
