@@ -52,7 +52,13 @@ body{
 .upload-hero p{font-size:13px;color:var(--text2);margin-bottom:20px}
 .uh-btn{display:inline-flex;align-items:center;gap:8px;padding:14px 36px;border-radius:32px;font-size:15px;font-weight:600;background:linear-gradient(135deg,#0071e3,#5856d6);color:#fff;border:none;cursor:pointer;font-family:inherit;box-shadow:0 4px 20px rgba(0,113,227,.35);transition:var(--ease)}
 .uh-btn:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,113,227,.45)}
+.uh-buttons{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.uh-btn-wechat{background:linear-gradient(135deg,#07c160,#06ad56);box-shadow:0 4px 20px rgba(7,193,96,.3)}
+.uh-btn-wechat:hover{box-shadow:0 8px 30px rgba(7,193,96,.4)}
+.uh-btn-alipay{background:linear-gradient(135deg,#1677ff,#0958d9);box-shadow:0 4px 20px rgba(22,119,255,.3)}
+.uh-btn-alipay:hover{box-shadow:0 8px 30px rgba(22,119,255,.4)}
 .uh-hint{margin-top:16px;font-size:11px;color:var(--text2)}
+.uh-staged{margin-top:8px;font-size:13px;color:var(--text);font-weight:500;min-height:20px}
 
 /* KPI */
 .kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:18px;perspective:1200px}
@@ -73,6 +79,12 @@ body{
 .month-tab{padding:8px 20px;border-radius:20px;border:1px solid var(--glass-border);background:var(--glass);color:var(--text2);cursor:pointer;font-size:13px;font-weight:500;transition:var(--ease);font-family:inherit;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .month-tab:hover{border-color:var(--accent);color:var(--accent);background:var(--glass-hover)}
 .month-tab.active{background:linear-gradient(135deg,#0071e3,#5856d6);border-color:transparent;color:#fff;font-weight:600;box-shadow:0 2px 12px rgba(0,113,227,.3);transform:scale(1.04)}
+
+/* Source tabs */
+.source-tabs{display:flex;gap:6px;margin-bottom:14px}
+.source-tab{padding:7px 18px;border-radius:16px;border:1px solid var(--glass-border);background:var(--glass);color:var(--text2);cursor:pointer;font-size:12px;font-weight:500;transition:var(--ease);font-family:inherit;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.source-tab:hover{border-color:var(--accent);color:var(--accent);background:var(--glass-hover)}
+.source-tab.active{background:linear-gradient(135deg,rgba(0,113,227,.14),rgba(88,86,214,.1));border-color:rgba(0,113,227,.35);color:var(--accent);font-weight:600}
 
 /* Module nav */
 .module-nav{display:flex;gap:6px;margin-bottom:16px}
@@ -95,6 +107,7 @@ body{
 .overlay-panel.maximized{border-radius:0;width:100vw;height:100vh;max-width:100vw}
 
 .overlay-top{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid rgba(0,0,0,.06);flex-shrink:0}
+.overlay-top-left{display:flex;align-items:center;gap:12px}
 .overlay-title{font-size:15px;font-weight:700;letter-spacing:-.3px}
 
 /* Windows buttons */
@@ -116,6 +129,12 @@ body{
 .detail-tab.active{background:var(--accent);color:#fff}
 .detail-tab:hover:not(.active){background:rgba(0,0,0,.07)}
 
+/* Sort toggle in overlay header */
+.overlay-sort{display:flex;gap:4px}
+.detail-sort{padding:5px 12px;border-radius:12px;border:1px solid rgba(0,0,0,.08);background:rgba(0,0,0,.03);color:var(--text2);cursor:pointer;font-size:11px;font-weight:500;font-family:inherit;transition:var(--ease)}
+.detail-sort.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent);font-weight:600}
+.detail-sort:hover:not(.active){border-color:rgba(0,0,0,.15);background:rgba(0,0,0,.06)}
+
 .table-scroll{border-radius:var(--radius-sm)}
 table{width:100%;border-collapse:collapse;font-size:11px}
 thead{position:sticky;top:0;z-index:2}
@@ -124,6 +143,7 @@ td{padding:8px 12px;border-bottom:1px solid rgba(0,0,0,.03);color:var(--text3)}
 tr{transition:background .12s}tr:hover td{background:rgba(0,113,227,.03)}
 .amount-out{color:var(--red);font-weight:600}.amount-in{color:var(--green);font-weight:600}
 .cat-badge{display:inline-block;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:500;white-space:nowrap}
+.source-tag{font-size:13px;text-align:center}
 
 .footer{text-align:center;padding:28px;font-size:11px;color:var(--text2);opacity:.5}
 

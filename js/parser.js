@@ -1,7 +1,22 @@
 /* ============================================================
-   My Wealth · parser.js — Excel 解析 + 自动分类引擎
-   导出: CATEGORY_RULES, CAT_COLORS, classify(), parseExcel()
+   My Wealth · parser.js — Excel 解析 + CSV 解析 + 自动分类引擎
+   导出: CATEGORY_RULES, CAT_COLORS, classify(), parseExcel(), parseAlipayCSV()
    ============================================================ */
+
+// ----- 支付宝交易分类 → 内部分类映射 -----
+const ALIPAY_CAT_MAP = {
+  '餐饮美食': '🍚 餐饮',
+  '交通出行': '🚗 交通',
+  '日用百货': '🛒 购物',
+  '文化休闲': '🎮 娱乐',
+  '商业服务': '📱 数字服务',
+  '家居家装': '🛒 购物',
+  '服饰美容': '🛒 购物',
+  '数码家电': '📱 数字服务',
+  '医疗教育': { edu: '🏫 学习', med: '💊 医疗' },
+  '通讯物流': '📱 数字服务',
+  '转账红包': '💰 转账/红包',
+};
 
 // ----- 分类规则 -----
 export const CATEGORY_RULES = [
@@ -103,6 +118,123 @@ export function parseExcel(buffer) {
       amount,
       method: String(r[6] || '').trim(),
       category: classify(counterparty, product, ty, ie, amount),
+      source: 'wechat',
+    });
+  }
+  return results;
+}
+
+// ----- CSV 行解析（处理引号内逗号） -----
+function parseCSVLine(line) {
+  const result = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { quoted = !quoted; }
+    else if (ch === ',' && !quoted) { result.push(cur.trim()); cur = ''; }
+    else { cur += ch; }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+// ----- 支付宝分类映射 -----
+function alipayClassify(aliCat, counterparty, product, ie, amount) {
+  if (ie === '收入') return '📥 收入';
+  if (ie === '退款' || aliCat === '退款') return '↩️ 退款';
+
+  if (aliCat && aliCat !== '其他') {
+    const mapped = ALIPAY_CAT_MAP[aliCat];
+    if (mapped) {
+      if (typeof mapped === 'object') {
+        // 医疗教育需要细分
+        const text = (counterparty + product).toLowerCase();
+        if (text.includes('药') || text.includes('医') || text.includes('体检') || text.includes('挂号')) {
+          return mapped.med;
+        }
+        return mapped.edu;
+      }
+      return mapped;
+    }
+  }
+
+  // 兜底：使用原有关键词分类
+  return classify(counterparty, product, aliCat || '', ie, amount);
+}
+
+// ----- 解析支付宝 CSV -----
+export function parseAlipayCSV(text) {
+  // 去除可能的 BOM 头
+  if (text.charCodeAt(0) === 0xFEFF || text.charCodeAt(0) === 0xFFFE) { text = text.slice(1); }
+  // 去除零宽字符
+  text = text.replace(/^[\u200B-\u200F\uFEFF]+/, '');
+
+  const lines = text.split(/\r?\n/);
+
+  // 定位表头行 — 用 includes 比 startsWith 更稳健（兼容不同编码/空白）
+  let headerIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.includes('交易时间') && line.includes('交易分类') && line.includes('收/支')) {
+      headerIdx = i;
+      break;
+    }
+  }
+  if (headerIdx === -1) {
+    // 调试：打印前 5 行帮助定位
+    const preview = lines.slice(0, 5).map((l, i) => `[${i}] "${l.substring(0, 60)}"`).join('\n');
+    throw new Error('未找到支付宝账单表头，请确认是支付宝交易明细文件\n前5行预览：\n' + preview);
+  }
+
+  const header = parseCSVLine(lines[headerIdx]);
+  // header: 交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+  const idx = {
+    time: header.indexOf('交易时间'),
+    cat: header.indexOf('交易分类'),
+    counterparty: header.indexOf('交易对方'),
+    product: header.indexOf('商品说明'),
+    ie: header.indexOf('收/支'),
+    amount: header.indexOf('金额'),
+    method: header.indexOf('收/付款方式'),
+  };
+
+  const results = [];
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith('---') || line.startsWith('------------------------')) continue;
+
+    const cols = parseCSVLine(line);
+    if (cols.length < 7) continue;
+
+    const timeStr = cols[idx.time] || '';
+    const aliCat = cols[idx.cat] || '';
+    const counterparty = cols[idx.counterparty] || '';
+    const product = cols[idx.product] || '';
+    const ie = cols[idx.ie] || '';
+    const amountStr = cols[idx.amount] || '';
+    const method = cols[idx.method] || '';
+
+    if (!timeStr) continue;
+
+    const amount = parseFloat(amountStr);
+    if (isNaN(amount)) continue;
+
+    // 跳过"不计收支"（内部转账/提现/余额宝等）
+    if (ie === '不计收支') continue;
+
+    results.push({
+      time: timeStr,
+      date: timeStr.substring(0, 10),
+      month: timeStr.substring(0, 7),
+      type: aliCat,
+      counterparty,
+      product,
+      ie: ie,
+      amount,
+      method,
+      category: alipayClassify(aliCat, counterparty, product, ie, amount),
+      source: 'alipay',
     });
   }
   return results;

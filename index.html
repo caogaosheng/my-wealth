@@ -42,17 +42,24 @@
     </div>
     <div class="header-right">
       <span id="fileStatus" class="file-status"></span>
-      <button class="btn btn-ghost" onclick="document.getElementById('fileInput').click()">📤 更新</button>
+      <button class="btn btn-ghost" id="resetBtn">🔄 重新开始</button>
     </div>
   </header>
 
   <section class="upload-hero" id="uploadHero">
     <div class="uh-icon">📊</div>
     <h3>开始分析你的财务</h3>
-    <p>上传微信支付账单流水文件（.xlsx）</p>
-    <input type="file" id="fileInput" accept=".xlsx" hidden>
-    <button class="uh-btn" onclick="document.getElementById('fileInput').click()"><span>📎</span> 选择账单文件</button>
-    <p class="uh-hint">🔒 数据仅存浏览器内存，关闭即清除</p>
+    <p>上传微信支付账单 (.xlsx) 或支付宝交易明细 (.csv)</p>
+    <input type="file" id="wechatInput" accept=".xlsx" hidden>
+    <input type="file" id="alipayInput" accept=".csv" hidden>
+    <div class="uh-buttons">
+      <button class="uh-btn uh-btn-wechat" onclick="document.getElementById('wechatInput').click()"><span>💬</span> 微信账单</button>
+      <button class="uh-btn uh-btn-alipay" onclick="document.getElementById('alipayInput').click()"><span>💙</span> 支付宝账单</button>
+    </div>
+    <div class="uh-staged" id="stagedWechat"></div>
+    <div class="uh-staged" id="stagedAlipay"></div>
+    <button class="uh-btn" id="confirmBtn" style="display:none;margin-top:12px">开始分析</button>
+    <p class="uh-hint">🔒 选好文件后点击「开始分析」，数据仅存浏览器内存，关闭即清除</p>
   </section>
 
   <div id="dashboard" style="display:none">
@@ -65,6 +72,12 @@
     </div>
 
     <nav class="month-tabs" id="monthTabs"></nav>
+
+    <nav class="source-tabs" id="sourceTabs">
+      <button class="source-tab active" data-source="all">🌐 全部</button>
+      <button class="source-tab" data-source="wechat">💬 微信</button>
+      <button class="source-tab" data-source="alipay">💙 支付宝</button>
+    </nav>
 
     <nav class="module-nav">
       <button class="module-tab active" data-module="pie"><span class="mt-icon">🍩</span><span class="mt-label">分类占比</span></button>
@@ -86,7 +99,13 @@
   <div class="overlay-bg"></div>
   <div class="overlay-panel">
     <div class="overlay-top">
-      <h2 class="overlay-title" id="overlayTitle"></h2>
+      <div class="overlay-top-left">
+        <h2 class="overlay-title" id="overlayTitle"></h2>
+        <div class="overlay-sort" id="overlaySort" style="display:none">
+          <button class="detail-sort active" data-sort="amount">按金额 ↓</button>
+          <button class="detail-sort" data-sort="time">按时间 ↓</button>
+        </div>
+      </div>
       <div class="win-btns">
         <button class="win-btn win-min" title="最小化" id="btnMin">─</button>
         <button class="win-btn win-max" title="最大化" id="btnMax">□</button>
