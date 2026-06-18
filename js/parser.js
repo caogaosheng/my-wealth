@@ -42,14 +42,17 @@ export const CAT_COLORS = {
 
 // ----- 自动分类 -----
 export function classify(counterparty, product, ty, ie, amount) {
-  if (ie === '收入') return '📥 收入';
-  if (amount > 0 && (ty.includes('退款') || counterparty.includes('退款'))) return '↩️ 退款';
+  // 关键词匹配优先（收入/支出/退款都走）
   const text = (counterparty + product + ty).toLowerCase();
   for (const rule of CATEGORY_RULES) {
     for (const key of rule.keys) {
       if (text.includes(key.toLowerCase())) return rule.name;
     }
   }
+  // 退款没匹配到关键词 → 兜底退款分类
+  if (amount > 0 && (ty.includes('退款') || counterparty.includes('退款'))) return '↩️ 退款';
+  // 收入没匹配到 → 兜底
+  if (ie === '收入') return '📥 收入';
   if (ty === '转账' || ty === '微信红包' || ty === '微信红包（单发）') return '💰 转账/红包';
   if (ty === '扫二维码付款') return '📦 其他';
   return '📦 其他';
@@ -141,14 +144,12 @@ function parseCSVLine(line) {
 
 // ----- 支付宝分类映射 -----
 function alipayClassify(aliCat, counterparty, product, ie, amount) {
-  if (ie === '收入') return '📥 收入';
   if (ie === '退款' || aliCat === '退款') return '↩️ 退款';
 
   if (aliCat && aliCat !== '其他') {
     const mapped = ALIPAY_CAT_MAP[aliCat];
     if (mapped) {
       if (typeof mapped === 'object') {
-        // 医疗教育需要细分
         const text = (counterparty + product).toLowerCase();
         if (text.includes('药') || text.includes('医') || text.includes('体检') || text.includes('挂号')) {
           return mapped.med;
@@ -159,7 +160,7 @@ function alipayClassify(aliCat, counterparty, product, ie, amount) {
     }
   }
 
-  // 兜底：使用原有关键词分类
+  // 兜底（收入也走关键词匹配，匹配不到才返回 '📥 收入'）
   return classify(counterparty, product, aliCat || '', ie, amount);
 }
 
